@@ -19,6 +19,10 @@ import * as secretApp from './app-secrets';
 import * as simpleFinApp from './app-simplefin/app-simplefin';
 import * as syncApp from './app-sync';
 import { config } from './load-config';
+import {
+  precompressedAssets,
+  sendPrecompressedFile,
+} from './util/precompressed-assets';
 
 const app = express();
 
@@ -171,9 +175,10 @@ if (isDev) {
 } else {
   console.log('Running in production mode - Serving static React app');
 
+  app.use(precompressedAssets(config.get('webRoot')));
   app.use(express.static(config.get('webRoot'), { index: false }));
   app.get('/{*splat}', (req, res) =>
-    res.sendFile('index.html', { root: config.get('webRoot') }),
+    sendPrecompressedFile(req, res, config.get('webRoot'), 'index.html'),
   );
 }
 
