@@ -1,7 +1,15 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { cp, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -154,6 +162,27 @@ async function stagePublicData(): Promise<void> {
   await writeFile(
     path.resolve(publicDir, 'data-file-index.txt'),
     files.join('\n') + '\n',
+  );
+
+  // Also pack the same files into a single archive so the backend can
+  // populate its default filesystem with one request instead of one fetch
+  // per file. Format: 4-byte little-endian index length, JSON index mapping
+  // each file path to [offset, length] within the payload, then the payload.
+  const contents = await Promise.all(
+    files.map(file => readFile(path.resolve(publicDataDir, file))),
+  );
+  const index: Record<string, [number, number]> = {};
+  let offset = 0;
+  for (let i = 0; i < files.length; i++) {
+    index[files[i]] = [offset, contents[i].length];
+    offset += contents[i].length;
+  }
+  const indexBuffer = Buffer.from(JSON.stringify(index));
+  const header = Buffer.alloc(4);
+  header.writeUInt32LE(indexBuffer.length, 0);
+  await writeFile(
+    path.resolve(publicDir, 'data-file-bundle.bin'),
+    Buffer.concat([header, indexBuffer, ...contents]),
   );
 }
 
@@ -365,7 +394,7 @@ export default defineConfig(async ({ mode, command }) => {
             },
             workbox: {
               globPatterns: [
-                '**/*.{js,css,html,txt,wasm,sql,sqlite,ico,png,woff2,webmanifest}',
+                '**/*.{js,css,html,txt,wasm,sql,sqlite,bin,ico,png,woff2,webmanifest}',
               ],
               ignoreURLParametersMatching: [/^v$/],
               navigateFallback: '/index.html',

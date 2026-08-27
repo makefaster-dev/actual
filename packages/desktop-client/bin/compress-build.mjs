@@ -30,6 +30,7 @@ const COMPRESSIBLE = new Set([
   '.wasm',
   '.sql',
   '.sqlite',
+  '.bin',
 ]);
 
 const MIN_SIZE = 1024;
