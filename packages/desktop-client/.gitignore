@@ -29,6 +29,7 @@ npm-debug.log
 public/kcab
 public/data
 public/data-file-index.txt
+public/data-file-bundle.bin
 public/*.wasm
 
 # translations
