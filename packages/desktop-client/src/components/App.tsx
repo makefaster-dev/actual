@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { ErrorBoundary, useErrorBoundary } from 'react-error-boundary';
@@ -20,6 +20,7 @@ import { closeBudget, loadBudget } from '#budgetfiles/budgetfilesSlice';
 import { handleGlobalEvents } from '#global-events';
 import { useIsTestEnv } from '#hooks/useIsTestEnv';
 import { useMetadataPref } from '#hooks/useMetadataPref';
+import { useModalState } from '#hooks/useModalState';
 import { useOnVisible } from '#hooks/useOnVisible';
 import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
 import { setI18NextLanguage } from '#i18n';
@@ -41,9 +42,30 @@ import { DevelopmentTopBar } from './DevelopmentTopBar';
 import { FatalError } from './FatalError';
 import { FinancesApp } from './FinancesApp';
 import { ManagementApp } from './manager/ManagementApp';
-import { Modals } from './Modals';
 import { SidebarProvider } from './sidebar/SidebarProvider';
 import { UpdateNotification } from './UpdateNotification';
+
+// The modal registry statically imports every modal in the app — a large
+// amount of code that is not needed to paint the first screen. Loading it
+// lazily, and only once a modal is actually opened, keeps all of it off the
+// boot-critical path without competing with boot-time network fetches.
+const Modals = lazy(() =>
+  import('./Modals').then(module => ({ default: module.Modals })),
+);
+
+function LazyModals() {
+  const { modalStack } = useModalState();
+
+  if (modalStack.length === 0) {
+    return null;
+  }
+
+  return (
+    <Suspense fallback={null}>
+      <Modals />
+    </Suspense>
+  );
+}
 
 function AppInner() {
   const [budgetId] = useMetadataPref('id');
@@ -226,7 +248,7 @@ export function App() {
                     <ThemeStyle />
                     <CustomThemeStyle />
                     <ErrorBoundary FallbackComponent={FatalError}>
-                      <Modals />
+                      <LazyModals />
                     </ErrorBoundary>
                     <UpdateNotification />
                   </View>
