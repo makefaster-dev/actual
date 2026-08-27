@@ -40,6 +40,16 @@ async function didBootstrap() {
   return Boolean(await asyncStorage.getItem('did-bootstrap'));
 }
 
+// Several boot-time consumers ask whether the server needs to be
+// bootstrapped at roughly the same time. The answer only changes through
+// explicit actions (bootstrapping, switching login methods), so share one
+// request per server instead of hitting the network for each caller.
+const needsBootstrapRequests = new Map<string, Promise<string>>();
+
+function invalidateNeedsBootstrapCache() {
+  needsBootstrapRequests.clear();
+}
+
 async function needsBootstrap({ url }: { url?: string } = {}) {
   if (url && !isValidBaseURL(url)) {
     return { error: 'get-server-failure' };
@@ -56,10 +66,17 @@ async function needsBootstrap({ url }: { url?: string } = {}) {
     return { error: 'get-server-failure' };
   }
 
+  const requestUrl = serverConfig.SIGNUP_SERVER + '/needs-bootstrap';
   let resText: string;
   try {
-    resText = await get(serverConfig.SIGNUP_SERVER + '/needs-bootstrap');
+    let request = needsBootstrapRequests.get(requestUrl);
+    if (!request) {
+      request = get(requestUrl);
+      needsBootstrapRequests.set(requestUrl, request);
+    }
+    resText = await request;
   } catch {
+    needsBootstrapRequests.delete(requestUrl);
     return { error: 'network-failure' };
   }
 
@@ -80,6 +97,7 @@ async function needsBootstrap({ url }: { url?: string } = {}) {
   try {
     res = JSON.parse(resText);
   } catch {
+    needsBootstrapRequests.delete(requestUrl);
     return { error: 'parse-failure' };
   }
 
@@ -112,6 +130,7 @@ async function bootstrap(loginConfig: {
 
     throw err;
   }
+  invalidateNeedsBootstrapCache();
   return {};
 }
 
@@ -313,6 +332,7 @@ async function enableOpenId(openIdConfig: { openId: OpenIdConfig }) {
     await post(serverConfig.BASE_SERVER + '/openid/enable', openIdConfig, {
       'X-ACTUAL-TOKEN': userToken,
     });
+    invalidateNeedsBootstrapCache();
   } catch (err) {
     if (err instanceof PostError) {
       return {
@@ -374,6 +394,7 @@ async function enablePassword(passwordConfig: { password: string }) {
     await post(serverConfig.BASE_SERVER + '/openid/disable', passwordConfig, {
       'X-ACTUAL-TOKEN': userToken,
     });
+    invalidateNeedsBootstrapCache();
   } catch (err) {
     if (err instanceof PostError) {
       return {
