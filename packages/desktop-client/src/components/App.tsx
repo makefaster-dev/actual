@@ -40,7 +40,6 @@ import { AppBackground } from './AppBackground';
 import { BudgetMonthCountProvider } from './budget/BudgetMonthCountContext';
 import { DevelopmentTopBar } from './DevelopmentTopBar';
 import { FatalError } from './FatalError';
-import { FinancesApp } from './FinancesApp';
 import { ManagementApp } from './manager/ManagementApp';
 import { SidebarProvider } from './sidebar/SidebarProvider';
 import { UpdateNotification } from './UpdateNotification';
@@ -51,6 +50,13 @@ import { UpdateNotification } from './UpdateNotification';
 // boot-critical path without competing with boot-time network fetches.
 const Modals = lazy(() =>
   import('./Modals').then(module => ({ default: module.Modals })),
+);
+
+// The full budget UI is only reachable once a budget file is open, so
+// visitors that land on the management/login screens should not have to
+// download it before their screen can paint.
+const FinancesApp = lazy(() =>
+  import('./FinancesApp').then(module => ({ default: module.FinancesApp })),
 );
 
 function LazyModals() {
@@ -173,7 +179,13 @@ function AppInner() {
     }
   }, [dispatch, t, userData?.tokenExpired]);
 
-  return budgetId ? <FinancesApp /> : <ManagementApp />;
+  return budgetId ? (
+    <Suspense fallback={<AppBackground />}>
+      <FinancesApp />
+    </Suspense>
+  ) : (
+    <ManagementApp />
+  );
 }
 
 function ErrorFallback({ error }: FallbackProps) {
