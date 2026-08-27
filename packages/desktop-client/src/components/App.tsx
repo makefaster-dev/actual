@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { ErrorBoundary, useErrorBoundary } from 'react-error-boundary';
@@ -20,6 +20,7 @@ import { closeBudget, loadBudget } from '#budgetfiles/budgetfilesSlice';
 import { handleGlobalEvents } from '#global-events';
 import { useIsTestEnv } from '#hooks/useIsTestEnv';
 import { useMetadataPref } from '#hooks/useMetadataPref';
+import { useModalState } from '#hooks/useModalState';
 import { useOnVisible } from '#hooks/useOnVisible';
 import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
 import { setI18NextLanguage } from '#i18n';
@@ -39,11 +40,38 @@ import { AppBackground } from './AppBackground';
 import { BudgetMonthCountProvider } from './budget/BudgetMonthCountContext';
 import { DevelopmentTopBar } from './DevelopmentTopBar';
 import { FatalError } from './FatalError';
-import { FinancesApp } from './FinancesApp';
 import { ManagementApp } from './manager/ManagementApp';
-import { Modals } from './Modals';
 import { SidebarProvider } from './sidebar/SidebarProvider';
 import { UpdateNotification } from './UpdateNotification';
+
+// The modal registry statically imports every modal in the app — a large
+// amount of code that is not needed to paint the first screen. Loading it
+// lazily, and only once a modal is actually opened, keeps all of it off the
+// boot-critical path without competing with boot-time network fetches.
+const Modals = lazy(() =>
+  import('./Modals').then(module => ({ default: module.Modals })),
+);
+
+// The full budget UI is only reachable once a budget file is open, so
+// visitors that land on the management/login screens should not have to
+// download it before their screen can paint.
+const FinancesApp = lazy(() =>
+  import('./FinancesApp').then(module => ({ default: module.FinancesApp })),
+);
+
+function LazyModals() {
+  const { modalStack } = useModalState();
+
+  if (modalStack.length === 0) {
+    return null;
+  }
+
+  return (
+    <Suspense fallback={null}>
+      <Modals />
+    </Suspense>
+  );
+}
 
 function AppInner() {
   const [budgetId] = useMetadataPref('id');
@@ -151,7 +179,13 @@ function AppInner() {
     }
   }, [dispatch, t, userData?.tokenExpired]);
 
-  return budgetId ? <FinancesApp /> : <ManagementApp />;
+  return budgetId ? (
+    <Suspense fallback={<AppBackground />}>
+      <FinancesApp />
+    </Suspense>
+  ) : (
+    <ManagementApp />
+  );
 }
 
 function ErrorFallback({ error }: FallbackProps) {
@@ -226,7 +260,7 @@ export function App() {
                     <ThemeStyle />
                     <CustomThemeStyle />
                     <ErrorBoundary FallbackComponent={FatalError}>
-                      <Modals />
+                      <LazyModals />
                     </ErrorBoundary>
                     <UpdateNotification />
                   </View>

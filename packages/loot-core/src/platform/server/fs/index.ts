@@ -276,8 +276,45 @@ async function _removeFile(filepath: string) {
   FS.unlink(filepath);
 }
 
+// The default files packed into one archive: a 4-byte little-endian index
+// length, a JSON index mapping each file path to [offset, length] within the
+// payload, then the payload bytes. One request instead of one per file.
+async function populateFromBundle(): Promise<boolean> {
+  try {
+    const res = await fetch(process.env.PUBLIC_URL + 'data-file-bundle.bin');
+    if (!res.ok) {
+      return false;
+    }
+    const buffer = await res.arrayBuffer();
+    const indexLength = new DataView(buffer).getUint32(0, true);
+    const index: Record<string, [number, number]> = JSON.parse(
+      new TextDecoder().decode(new Uint8Array(buffer, 4, indexLength)),
+    );
+
+    await mkdir('/migrations');
+    await mkdir('/demo-budget');
+
+    await Promise.all(
+      Object.entries(index).map(async ([file, [offset, length]]) => {
+        const start = 4 + indexLength + offset;
+        const contents = buffer.slice(start, start + length);
+        // `.data` lets shipped JS files escape bundler import-analysis.
+        await _writeFile('/' + file.replace(/\.data$/, ''), contents);
+      }),
+    );
+    return true;
+  } catch (e) {
+    logger.warn('failed to populate the filesystem from the bundle', e);
+    return false;
+  }
+}
+
 // Load files from the server that should exist by default
 async function populateDefaultFilesystem() {
+  if (await populateFromBundle()) {
+    return;
+  }
+
   const index = await (
     await fetch(process.env.PUBLIC_URL + 'data-file-index.txt')
   ).text();

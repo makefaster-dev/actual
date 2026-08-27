@@ -1,8 +1,38 @@
-import * as localesNamespace from 'date-fns/locale';
+import type { Locale } from 'date-fns';
+import {
+  ca,
+  de,
+  enGB,
+  enUS,
+  es,
+  fr,
+  it,
+  nb,
+  nl,
+  pl,
+  ptBR,
+  ru,
+  uk,
+} from 'date-fns/locale';
 
-// Spread into plain object to allow dynamic access without ESLint namespace warnings
-const locales: Record<string, localesNamespace.Locale> = {
-  ...localesNamespace,
+// Only bundle the locales for languages the app ships translations for.
+// Importing the whole `date-fns/locale` namespace pulls hundreds of locales
+// into every bundle that formats a date. Languages without a matching entry
+// fall back to `enUS` below, exactly as they did before.
+const locales: Record<string, Locale> = {
+  ca,
+  de,
+  enGB,
+  enUS,
+  es,
+  fr,
+  it,
+  nb,
+  nl,
+  pl,
+  ptBR,
+  ru,
+  uk,
 };
 
 export function getLocale(language: string) {
